@@ -38,13 +38,15 @@ import { useBrowserNotificationSettings } from '../../browser-turn-notifications
 import { LiveVoiceSettingsCard } from '../../live/LiveVoiceSettingsCard';
 import type { UseLiveVoiceSetupResult } from '../../live/useLiveVoiceSetup';
 import {
+  WEB_PALETTES,
   WEB_SHELL_THEMES,
   WebShellThemeId,
   THEME_SETTING_KEY,
   LANGUAGE_SETTING_KEY,
   themeSettingToWebShellTheme,
+  findWebPalette,
+  settingValueForSelection,
   useTheme,
-  webShellThemeToSettingValue,
   type WebShellTheme,
 } from '../../themeContext';
 import {
@@ -235,6 +237,8 @@ function formatValue(
   if (setting.key === 'imageModel' && effective === '')
     return t('model.disabled');
   if (setting.key === THEME_SETTING_KEY) {
+    const palette = findWebPalette(effective);
+    if (palette) return palette.name;
     const theme = themeSettingToWebShellTheme(effective, WebShellThemeId.Dark);
     return t(`theme.${theme}`);
   }
@@ -1040,20 +1044,32 @@ export function SettingsMessage({
     // forwards the selected scope to the /language command). Both controls
     // reflect the value for the SELECTED scope, falling back to the live value.
     if (setting.key === THEME_SETTING_KEY) {
+      const paletteValue = findWebPalette(value);
       return renderSelect(
-        themeSettingToWebShellTheme(value) ?? selectedTheme,
+        paletteValue?.slug ??
+          themeSettingToWebShellTheme(value) ??
+          selectedTheme,
         (next) => {
-          const theme = next as WebShellTheme;
+          const palette = findWebPalette(next);
+          const theme = (palette
+            ? WebShellThemeId.Light
+            : next) as WebShellTheme;
           handleSetValue(
             THEME_SETTING_KEY,
-            webShellThemeToSettingValue(theme),
+            settingValueForSelection(next),
             scope === 'user' ? () => onThemeChange(theme) : undefined,
           );
         },
-        WEB_SHELL_THEMES.map((theme) => ({
-          value: theme,
-          label: t(`theme.${theme}`),
-        })),
+        [
+          ...WEB_SHELL_THEMES.map((theme) => ({
+            value: theme,
+            label: t(`theme.${theme}`),
+          })),
+          ...WEB_PALETTES.map((palette) => ({
+            value: palette.slug,
+            label: palette.name,
+          })),
+        ],
         formatSettingLabel(setting, t),
         disabled,
       );

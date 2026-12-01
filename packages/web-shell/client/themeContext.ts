@@ -1,4 +1,7 @@
 import { createContext, useContext } from 'react';
+import { WEB_PALETTES, type WebPalette } from './paletteThemes';
+
+export { WEB_PALETTES, type WebPalette };
 
 export const WebShellThemeId = {
   Dark: 'dark',
@@ -37,4 +40,30 @@ export function themeSettingToWebShellTheme(
 
 export function webShellThemeToSettingValue(theme: WebShellTheme): string {
   return theme === WebShellThemeId.Light ? 'Qwen Light' : 'Qwen Dark';
+}
+
+export function findWebPalette(
+  value: unknown,
+): WebPalette | undefined {
+  if (typeof value !== 'string') return undefined;
+  const lower = value.trim().toLowerCase();
+  return WEB_PALETTES.find(
+    (p) => p.name.toLowerCase() === lower || p.slug === lower,
+  );
+}
+
+export function settingValueForSelection(
+  selection: WebShellTheme | string,
+): string {
+  const palette = findWebPalette(selection);
+  if (palette) return palette.name;
+  return webShellThemeToSettingValue(
+    selection === WebShellThemeId.Light
+      ? WebShellThemeId.Light
+      : WebShellThemeId.Dark,
+  );
+}
+
+export function themeClassForPalette(palette: WebPalette | undefined): string {
+  return `qtheme-${palette?.slug ?? ''}`;
 }

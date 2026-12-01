@@ -52,6 +52,7 @@ import {
 
 import 'katex/dist/katex.min.css';
 import './styles/standalone.css';
+import './styles/qwen-palettes.css';
 
 const MANAGED_APP = hasManagedAppMarker();
 const DAEMON_BASE_URL = MANAGED_APP ? '' : getDaemonBaseUrl();

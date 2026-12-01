@@ -703,9 +703,13 @@ import {
   THEME_SETTING_KEY,
   LANGUAGE_SETTING_KEY,
   themeSettingToWebShellTheme,
-  webShellThemeToSettingValue,
+  findWebPalette,
+  settingValueForSelection,
+  type WebPalette,
   type WebShellTheme,
 } from './themeContext';
+
+const PALETTE_STORAGE_KEY = 'qwen-code-web-shell-palette';
 import {
   WebShellCustomizationProvider,
   type WebShellCustomization,
@@ -13528,6 +13532,36 @@ export function App({
   const [selectedTheme, setSelectedTheme] = useState<WebShellTheme>(
     providedTheme ?? WebShellThemeId.Dark,
   );
+  const [selectedPalette, setSelectedPalette] = useState<WebPalette | null>(
+    () => {
+      try {
+        const stored = window.localStorage.getItem(PALETTE_STORAGE_KEY);
+        return stored ? (findWebPalette(stored) ?? null) : null;
+      } catch {
+        return null;
+      }
+    },
+  );
+  // A custom palette is a `qtheme-<slug>` class on <html>; the CSS that
+  // defines these classes re-declares the palette variables on top of the
+  // hashed `themeLight`/`themeDark` CSS-module scopes, so only this class
+  // (plus the base theme class) needs to change.
+  useEffect(() => {
+    const root = document.documentElement;
+    for (const cls of Array.from(root.classList)) {
+      if (cls.startsWith('qtheme-')) root.classList.remove(cls);
+    }
+    if (selectedPalette) root.classList.add(`qtheme-${selectedPalette.slug}`);
+    try {
+      if (selectedPalette) {
+        window.localStorage.setItem(PALETTE_STORAGE_KEY, selectedPalette.slug);
+      } else {
+        window.localStorage.removeItem(PALETTE_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage failures in private browsing or locked-down browsers.
+    }
+  }, [selectedPalette]);
   const [currentModel, setCurrentModel] = useState('');
   const currentModelRef = useRef(currentModel);
   const subscriptionDraftModelRef = useRef<
@@ -16393,9 +16427,25 @@ export function App({
   const handleThemeChange = useCallback(
     (nextTheme: WebShellTheme) => {
       setSelectedTheme(nextTheme);
+      setSelectedPalette(null);
       onThemeChange?.(nextTheme);
     },
     [onThemeChange],
+  );
+
+  // Dialog/command entry point: accepts a base theme id or a palette slug.
+  const handleThemeSelect = useCallback(
+    (selection: WebShellTheme | string) => {
+      const palette = findWebPalette(selection);
+      if (palette) {
+        setSelectedTheme(WebShellThemeId.Light);
+        setSelectedPalette(palette);
+        onThemeChange?.(WebShellThemeId.Light);
+        return;
+      }
+      handleThemeChange(selection as WebShellTheme);
+    },
+    [handleThemeChange, onThemeChange],
   );
 
   const handleLanguageChange = useCallback(
@@ -17133,11 +17183,19 @@ export function App({
       setSelectedTheme(providedTheme);
       return;
     }
+    const settingPalette = findWebPalette(themeSetting?.values.effective);
+    if (settingPalette) {
+      setSelectedTheme(WebShellThemeId.Light);
+      setSelectedPalette(settingPalette);
+      onThemeResolvedRef.current?.(WebShellThemeId.Light);
+      return;
+    }
     const settingTheme = themeSettingToWebShellTheme(
       themeSetting?.values.effective,
     );
     if (settingTheme) {
       setSelectedTheme(settingTheme);
+      setSelectedPalette(null);
       // Let the host steer document chrome (html class, theme-color meta)
       // without handing it a new opinion — the value stays settings-owned.
       onThemeResolvedRef.current?.(settingTheme);
@@ -22747,6 +22805,8 @@ export function App({
             const themeArg = text.slice(match[0].length).trim().toLowerCase();
             if (themeArg === 'dark' || themeArg === 'light') {
               handleThemeChange(themeArg);
+            } else if (themeArg && findWebPalette(themeArg)) {
+              handleThemeSelect(findWebPalette(themeArg)!.slug);
             } else if (!themeArg) {
               setShowThemeDialog(true);
             } else {
@@ -27062,7 +27122,8 @@ export function App({
             >
               <ThemeDialog
                 currentTheme={selectedTheme}
-                onSelect={handleThemeChange}
+                currentPalette={selectedPalette?.slug ?? null}
+                onSelect={handleThemeSelect}
                 onClose={() => setShowThemeDialog(false)}
               />
             </DialogShell>
@@ -27507,12 +27568,12 @@ export function App({
                   }
                   theme={selectedTheme}
                   onThemeChange={(theme) => {
-                    handleThemeChange(theme);
+                    handleThemeSelect(theme);
                     if (workspaceContextActive) {
                       void setWorkspaceSetting(
                         'workspace',
                         THEME_SETTING_KEY,
-                        webShellThemeToSettingValue(theme),
+                        settingValueForSelection(theme),
                       );
                     }
                   }}

@@ -2,27 +2,47 @@ import { useEffect, useRef, useState } from 'react';
 import { dp } from './dialogStyles';
 import { useI18n } from '../../i18n';
 import { useListboxKeyboard } from '../../hooks/useListboxKeyboard';
-import { WEB_SHELL_THEMES, type WebShellTheme } from '../../themeContext';
+import {
+  WEB_PALETTES,
+  WEB_SHELL_THEMES,
+  type WebShellTheme,
+} from '../../themeContext';
 
 interface ThemeDialogProps {
   currentTheme: WebShellTheme;
-  onSelect: (theme: WebShellTheme) => void;
+  /** Slug of the active custom palette, if any. */
+  currentPalette?: string | null;
+  /** Receives a base theme id ('light'|'dark') or a palette slug. */
+  onSelect: (selection: WebShellTheme | string) => void;
   onClose: () => void;
 }
 
 export function ThemeDialog({
   currentTheme,
+  currentPalette,
   onSelect,
   onClose,
 }: ThemeDialogProps) {
   const { t } = useI18n();
-  const themes = WEB_SHELL_THEMES.map((id) => ({
-    id,
-    label: t(`theme.${id}`),
-    description: t(`theme.${id}.desc`),
-  }));
+  const themes: ReadonlyArray<{
+    id: WebShellTheme | string;
+    label: string;
+    description: string;
+  }> = [
+    ...WEB_SHELL_THEMES.map((id) => ({
+      id,
+      label: t(`theme.${id}`),
+      description: t(`theme.${id}.desc`),
+    })),
+    ...WEB_PALETTES.map((p) => ({
+      id: p.slug,
+      label: p.name,
+      description: p.author || 'Light palette',
+    })),
+  ];
   const [selectedIdx, setSelectedIdx] = useState(() => {
-    const idx = themes.findIndex((theme) => theme.id === currentTheme);
+    const active = currentPalette ?? currentTheme;
+    const idx = themes.findIndex((theme) => theme.id === active);
     return idx >= 0 ? idx : 0;
   });
   const listRef = useRef<HTMLDivElement>(null);
